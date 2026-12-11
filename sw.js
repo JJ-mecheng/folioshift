@@ -1,7 +1,9 @@
 // FolioShift Service Worker
 // アプリを更新したら VERSION の数字を上げてください（例: v1 → v2）。
-// 次回起動時に新しい版が裏で取得され、その次の起動から反映されます。
-const VERSION = 'v4';
+// ページ本体はネット優先で取得するので、オンラインなら起動した時点で最新版になります。
+// オフライン、または通信が4秒以上かかるときは保存済みの版で起動します。
+const VERSION = 'v5';
+const PAGE_TIMEOUT = 4000;
 const CACHE = 'folioshift-' + VERSION;
 const SHELL = [
   './',
@@ -30,34 +32,44 @@ self.addEventListener('activate', event => {
   );
 });
 
-// キャッシュをすぐ返し、オンラインなら裏で最新版に更新する（stale-while-revalidate）
 self.addEventListener('fetch', event => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
-
-  const isPage = req.mode === 'navigate';
-  const key = isPage ? './index.html' : req;
-
-  event.respondWith((async () => {
-    const cache = await caches.open(CACHE);
-    const cached = await cache.match(key, { ignoreSearch: isPage });
-    const network = fetch(req).then(res => {
-      if (res && res.ok && res.type === 'basic') cache.put(key, res.clone());
-      return res;
-    }).catch(() => null);
-
-    if (cached) {
-      event.waitUntil(network);
-      return cached;
-    }
-    const res = await network;
-    if (res) return res;
-    if (isPage) {
-      const shell = await cache.match('./index.html');
-      if (shell) return shell;
-    }
-    return new Response('オフラインのため読み込めません。', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
-  })());
+  event.respondWith(req.mode === 'navigate' ? page(event) : asset(event));
 });
+
+// ページ本体：ネット優先。届いたら保存し、届かなければ保存済みの版を返す
+async function page(event) {
+  const cache = await caches.open(CACHE);
+  const network = fetch(event.request, { cache: 'no-cache' }).then(res => {
+    if (res && res.ok && res.type === 'basic') {
+      event.waitUntil(cache.put('./index.html', res.clone()));
+      return res;
+    }
+    return null;
+  }).catch(() => null);
+  const timeout = new Promise(resolve => setTimeout(() => resolve(null), PAGE_TIMEOUT));
+  const fresh = await Promise.race([network, timeout]);
+  if (fresh) return fresh;
+  const cached = await cache.match('./index.html');
+  if (cached) return cached;
+  return (await network) || offline();
+}
+
+// アイコンなど：保存済みをすぐ返し、裏で更新する
+async function asset(event) {
+  const cache = await caches.open(CACHE);
+  const cached = await cache.match(event.request);
+  const network = fetch(event.request, { cache: 'no-cache' }).then(res => {
+    if (res && res.ok && res.type === 'basic') cache.put(event.request, res.clone());
+    return res;
+  }).catch(() => null);
+  if (cached) { event.waitUntil(network); return cached; }
+  return (await network) || offline();
+}
+
+function offline() {
+  return new Response('オフラインのため読み込めません。', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+}
