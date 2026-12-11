@@ -1,7 +1,7 @@
 // FolioShift Service Worker
 // アプリを更新したら VERSION の数字を上げてください（例: v1 → v2）。
 // 次回起動時に新しい版が裏で取得され、その次の起動から反映されます。
-const VERSION = 'v3';
+const VERSION = 'v4';
 const CACHE = 'folioshift-' + VERSION;
 const SHELL = [
   './',
