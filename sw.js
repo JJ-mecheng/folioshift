@@ -2,7 +2,7 @@
 // アプリを更新したら VERSION の数字を上げてください（例: v1 → v2）。
 // ページ本体はネット優先で取得するので、オンラインなら起動した時点で最新版になります。
 // オフライン、または通信が4秒以上かかるときは保存済みの版で起動します。
-const VERSION = 'v5';
+const VERSION = 'v6';
 const PAGE_TIMEOUT = 4000;
 const CACHE = 'folioshift-' + VERSION;
 const SHELL = [
